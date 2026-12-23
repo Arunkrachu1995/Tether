@@ -10,6 +10,7 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.tether.app.data.ChatMessage
 import com.tether.app.data.ChatPreview
+import com.tether.app.data.LudoState
 import com.tether.app.data.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -71,6 +72,9 @@ class TetherViewModel(application: Application) : AndroidViewModel(application),
     private val _currentChat = MutableStateFlow<ChatPreview?>(null)
     val currentChat: StateFlow<ChatPreview?> = _currentChat
 
+    private val _ludoState = MutableStateFlow<LudoState?>(null)
+    val ludoState: StateFlow<LudoState?> = _ludoState
+
     private val _searchResult = MutableStateFlow<UserProfile?>(null)
     val searchResult: StateFlow<UserProfile?> = _searchResult
 
@@ -80,6 +84,7 @@ class TetherViewModel(application: Application) : AndroidViewModel(application),
     private var chatsListener: ListenerRegistration? = null
     private var messagesListener: ListenerRegistration? = null
     private var chatListener: ListenerRegistration? = null
+    private var ludoListener: ListenerRegistration? = null
 
     val currentUid: String? get() = auth.currentUser?.uid
     val isLoggedIn: Boolean get() = auth.currentUser != null
@@ -456,15 +461,108 @@ class TetherViewModel(application: Application) : AndroidViewModel(application),
             .update("scratchpadText", newText)
     }
 
+    fun observeLudoGame(chatId: String) {
+        ludoListener?.remove()
+        ludoListener = db.collection("chats").document(chatId)
+            .collection("game").document("state")
+            .addSnapshotListener { snapshot, _ ->
+                if (snapshot != null && snapshot.exists()) {
+                    _ludoState.value = snapshot.toObject(LudoState::class.java)
+                } else {
+                    _ludoState.value = null
+                }
+            }
+    }
+
+    fun startLudoGame(chatId: String, peerUid: String) {
+        val uid = currentUid ?: return
+        val initialState = LudoState(
+            player1Uid = uid,
+            player2Uid = peerUid,
+            turnUid = uid,
+            diceRoll = 0,
+            hasRolled = false,
+            tokenPositions = mapOf(
+                uid to listOf(-1, -1),
+                peerUid to listOf(-1, -1)
+            ),
+            winnerUid = null,
+            lastActionText = "Quick Ludo started! Roll the dice."
+        )
+        db.collection("chats").document(chatId)
+            .collection("game").document("state")
+            .set(initialState)
+    }
+
+    fun rollLudoDice(chatId: String) {
+        val uid = currentUid ?: return
+        val state = _ludoState.value ?: return
+        if (state.turnUid != uid || state.hasRolled || state.winnerUid != null) return
+
+        val roll = (1..6).random()
+        val updated = state.copy(diceRoll = roll, hasRolled = true, lastActionText = "Rolled $roll! Tap a token to move.")
+        db.collection("chats").document(chatId)
+            .collection("game").document("state")
+            .set(updated)
+    }
+
+    fun moveLudoToken(chatId: String, tokenIndex: Int) {
+        val uid = currentUid ?: return
+        val state = _ludoState.value ?: return
+        if (state.turnUid != uid || !state.hasRolled || state.winnerUid != null) return
+
+        val roll = state.diceRoll
+        val positions = state.tokenPositions.toMutableMap()
+        val myTokens = positions[uid]?.toMutableList() ?: mutableListOf(-1, -1)
+        val currentPos = myTokens[tokenIndex]
+
+        val peerUid = if (state.player1Uid == uid) state.player2Uid else state.player1Uid
+        val peerTokens = positions[peerUid]?.toMutableList() ?: mutableListOf(-1, -1)
+
+        val newPos = if (currentPos == -1) 0 else minOf(28, currentPos + roll)
+        myTokens[tokenIndex] = newPos
+        positions[uid] = myTokens
+
+        var actionText = "Moved token by $roll."
+        if (newPos < 28) {
+            for (i in peerTokens.indices) {
+                if (peerTokens[i] == newPos) {
+                    peerTokens[i] = -1
+                    actionText = "Captured opponent token!"
+                    positions[peerUid] = peerTokens
+                }
+            }
+        }
+
+        val hasWon = myTokens.all { it == 28 }
+        val winner = if (hasWon) uid else null
+        val nextTurn = if (roll == 6 && !hasWon) uid else peerUid
+
+        val updated = state.copy(
+            turnUid = if (winner != null) "" else nextTurn,
+            diceRoll = 0,
+            hasRolled = false,
+            tokenPositions = positions,
+            winnerUid = winner,
+            lastActionText = if (winner != null) "🎉 You won Quick Ludo!" else actionText
+        )
+
+        db.collection("chats").document(chatId)
+            .collection("game").document("state")
+            .set(updated)
+    }
+
     fun signOut(onSignedOut: () -> Unit) {
         chatsListener?.remove()
         messagesListener?.remove()
         chatListener?.remove()
+        ludoListener?.remove()
         auth.signOut()
         _currentUser.value = null
         _allChats.value = emptyList()
         _messages.value = emptyList()
         _currentChat.value = null
+        _ludoState.value = null
         isStealthVaultUnlocked.value = false
         onSignedOut()
     }
@@ -473,6 +571,7 @@ class TetherViewModel(application: Application) : AndroidViewModel(application),
         chatsListener?.remove()
         messagesListener?.remove()
         chatListener?.remove()
+        ludoListener?.remove()
         super.onCleared()
     }
 }

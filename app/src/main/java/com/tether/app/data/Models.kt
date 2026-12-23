@@ -37,3 +37,14 @@ data class ChatMessage(
     val locationText: String = "",
     val isWhisper: Boolean = false
 )
+
+data class LudoState(
+    val player1Uid: String = "",
+    val player2Uid: String = "",
+    val turnUid: String = "",
+    val diceRoll: Int = 0,
+    val hasRolled: Boolean = false,
+    val tokenPositions: Map<String, List<Int>> = emptyMap(),
+    val winnerUid: String? = null,
+    val lastActionText: String = "Quick Ludo started! Roll the dice."
+)
