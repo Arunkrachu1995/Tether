@@ -525,7 +525,9 @@ fun ChatConversationScreen(
                                             }
                                         }
                                 ) {
-                                    Column {
+                                    Column(
+                                        modifier = Modifier.blur(if (isMine || isRevealed) 0.dp else 16.dp)
+                                    ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
                                                 Icons.Default.VisibilityOff,
@@ -535,21 +537,20 @@ fun ChatConversationScreen(
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = if (isMine || isRevealed) msg.text else "••••••••••••",
+                                                text = msg.text,
                                                 color = if (isMine) Color.Black else TetherTextPrimary,
-                                                fontSize = 15.sp,
-                                                modifier = Modifier.blur(if (isMine || isRevealed) 0.dp else 12.dp)
+                                                fontSize = 15.sp
                                             )
                                         }
-                                        if (!isMine && !isRevealed) {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                "👻 Hold to reveal & self-destruct",
-                                                color = TetherTeal,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+                                    }
+                                    if (!isMine && !isRevealed) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            "👻 Hold to reveal & self-destruct",
+                                            color = if (isMine) Color.DarkGray else TetherTeal,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             } else {
