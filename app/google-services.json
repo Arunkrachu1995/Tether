@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "585004290807",
+    "project_id": "tether-5adbf",
+    "storage_bucket": "tether-5adbf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:585004290807:android:d924c2e9c797c3bf8b79f2",
+        "android_client_info": {
+          "package_name": "com.tether.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyABF--Z07648IAZbaLEW1bepUByC4GB5Hc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
