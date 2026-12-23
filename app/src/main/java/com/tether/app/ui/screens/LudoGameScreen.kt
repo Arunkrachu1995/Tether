@@ -75,7 +75,10 @@ fun LudoGameScreen(
                     Spacer(modifier = Modifier.height(32.dp))
                     Button(
                         onClick = {
-                            val peerUid = currentChat?.participants?.firstOrNull { it != myUid } ?: ""
+                            val parts = chatId.split("_")
+                            val peerUid = parts.firstOrNull { it != myUid }
+                                ?: currentChat?.participants?.firstOrNull { it != myUid }
+                                ?: ""
                             if (peerUid.isNotBlank()) {
                                 vm.startLudoGame(chatId, peerUid)
                             }
