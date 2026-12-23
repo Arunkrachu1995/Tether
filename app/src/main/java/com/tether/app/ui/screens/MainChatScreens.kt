@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -504,18 +505,19 @@ fun ChatConversationScreen(
                                 var isRevealed by remember { mutableStateOf(false) }
                                 Box(
                                     modifier = Modifier
-                                        .pointerInput(true) {
-                                            awaitPointerEventScope {
-                                                while (true) {
-                                                    val event = awaitPointerEvent()
-                                                    val isPressed = event.changes.any { it.pressed }
-                                                    if (isPressed && !isMine && !msg.isDeletedForEveryone) {
+                                        .pointerInput(msg.id) {
+                                            detectTapGestures(
+                                                onPress = {
+                                                    if (!isMine && !msg.isDeletedForEveryone) {
                                                         isRevealed = true
-                                                    } else if (!isPressed && isRevealed && !isMine) {
-                                                        vm.deleteMessageForEveryone(chatId, msg.id)
+                                                        val released = tryAwaitRelease()
+                                                        isRevealed = false
+                                                        if (released) {
+                                                            vm.deleteMessageForEveryone(chatId, msg.id)
+                                                        }
                                                     }
                                                 }
-                                            }
+                                            )
                                         }
                                 ) {
                                     Column {
@@ -829,7 +831,7 @@ fun NewConversationScreen(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Email, contentDescription = null, tint = TetherTeal)
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("Invite by Email", color = TetherTeal)
             }
         }
