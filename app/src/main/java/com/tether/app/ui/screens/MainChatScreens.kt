@@ -19,10 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tether.app.ui.theme.*
+import com.tether.app.data.ChatMessage
 import com.tether.app.viewmodel.TetherViewModel
 import java.text.SimpleDateFormat
 import java.util.*
@@ -151,6 +153,86 @@ fun ChatConversationScreen(
     val messages by vm.messages.collectAsState()
     val myUid = vm.currentUid ?: ""
     var inputText by remember { mutableStateOf("") }
+    var selectedMessageForAction by remember { mutableStateOf<ChatMessage?>(null) }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var editError by remember { mutableStateOf<String?>(null) }
+
+    selectedMessageForAction?.let { msg ->
+        val canEdit = System.currentTimeMillis() - msg.timestamp <= 15 * 60 * 1000L
+        AlertDialog(
+            onDismissRequest = { selectedMessageForAction = null },
+            title = { Text("Message Options", color = TetherTextPrimary) },
+            containerColor = TetherSurface,
+            text = {
+                Column {
+                    if (canEdit && !msg.isDeletedForEveryone) {
+                        TextButton(onClick = {
+                            editingMessage = msg
+                            editText = msg.text
+                            editError = null
+                            selectedMessageForAction = null
+                        }) {
+                            Text("Edit Message", color = TetherTeal, fontSize = 16.sp)
+                        }
+                    }
+                    if (!msg.isDeletedForEveryone) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(onClick = {
+                            vm.deleteMessageForEveryone(chatId, msg.id)
+                            selectedMessageForAction = null
+                        }) {
+                            Text("Delete for Everyone", color = TetherDanger, fontSize = 16.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {}
+        )
+    }
+
+    editingMessage?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { editingMessage = null },
+            title = { Text("Edit Message", color = TetherTextPrimary) },
+            containerColor = TetherSurface,
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = editText,
+                        onValueChange = { editText = it; editError = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    editError?.let {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(it, color = TetherDanger, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.editMessage(chatId, msg.id, editText, msg.timestamp) { success, error ->
+                            if (success) {
+                                editingMessage = null
+                            } else {
+                                editError = error
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)
+                ) {
+                    Text("Update", color = Color.Black)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMessage = null }) {
+                    Text("Cancel", color = TetherTextSecondary)
+                }
+            }
+        )
+    }
 
     Scaffold(
         containerColor = TetherBg,
@@ -190,13 +272,27 @@ fun ChatConversationScreen(
                                 .widthIn(max = 280.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(if (isMine) TetherTeal else TetherBubbleIncoming)
+                                .clickable(enabled = isMine && !msg.isDeletedForEveryone) {
+                                    selectedMessageForAction = msg
+                                }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            Text(
-                                text = msg.text,
-                                color = if (isMine) Color.Black else TetherTextPrimary,
-                                fontSize = 15.sp
-                            )
+                            Column {
+                                Text(
+                                    text = if (msg.isDeletedForEveryone) "This message was deleted" else msg.text,
+                                    color = if (isMine) Color.Black else TetherTextPrimary,
+                                    fontSize = 15.sp,
+                                    fontStyle = if (msg.isDeletedForEveryone) FontStyle.Italic else FontStyle.Normal
+                                )
+                                if (msg.isEdited && !msg.isDeletedForEveryone) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "edited",
+                                        color = if (isMine) Color.DarkGray else TetherTextSecondary,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -24,5 +24,7 @@ data class ChatMessage(
     val id: String = "",
     val senderId: String = "",
     val text: String = "",
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val isEdited: Boolean = false,
+    val isDeletedForEveryone: Boolean = false
 )

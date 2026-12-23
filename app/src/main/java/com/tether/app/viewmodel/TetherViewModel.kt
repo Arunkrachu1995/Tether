@@ -278,6 +278,42 @@ class TetherViewModel : ViewModel() {
         chatRef.update(mapOf("lastMessage" to trimmed, "lastTimestamp" to now))
     }
 
+    fun editMessage(chatId: String, messageId: String, newText: String, messageTimestamp: Long, onResult: (Boolean, String?) -> Unit) {
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty()) {
+            onResult(false, "Message cannot be empty")
+            return
+        }
+        val fifteenMinutesMs = 15 * 60 * 1000L
+        if (System.currentTimeMillis() - messageTimestamp > fifteenMinutesMs) {
+            onResult(false, "You can only edit messages within 15 minutes.")
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                db.collection("chats").document(chatId)
+                    .collection("messages").document(messageId)
+                    .update(mapOf("text" to trimmed, "isEdited" to true))
+                    .await()
+                onResult(true, null)
+            } catch (e: Exception) {
+                onResult(false, e.localizedMessage ?: "Failed to edit message")
+            }
+        }
+    }
+
+    fun deleteMessageForEveryone(chatId: String, messageId: String) {
+        viewModelScope.launch {
+            try {
+                db.collection("chats").document(chatId)
+                    .collection("messages").document(messageId)
+                    .update(mapOf("text" to "This message was deleted", "isDeletedForEveryone" to true))
+                    .await()
+            } catch (_: Exception) {}
+        }
+    }
+
     fun signOut(onSignedOut: () -> Unit) {
         chatsListener?.remove()
         messagesListener?.remove()
