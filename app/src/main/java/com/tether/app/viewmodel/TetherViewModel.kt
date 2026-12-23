@@ -79,6 +79,7 @@ class TetherViewModel : ViewModel(), androidx.lifecycle.DefaultLifecycleObserver
     val isLoggedIn: Boolean get() = auth.currentUser != null
 
     init {
+        isStealthVaultUnlocked.value = false
         if (isLoggedIn) {
             loadCurrentUserProfile()
             observeChats()
