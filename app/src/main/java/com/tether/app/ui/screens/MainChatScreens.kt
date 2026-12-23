@@ -3,6 +3,10 @@ package com.tether.app.ui.screens
 import android.content.Intent
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -187,8 +191,9 @@ fun ChatConversationScreen(
             }
             isRecording = true
             recordingStartTime = System.currentTimeMillis()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             isRecording = false
+            android.util.Log.e("Tether", "Start recording failed", e)
         }
     }
 
@@ -209,6 +214,14 @@ fun ChatConversationScreen(
                 val duration = System.currentTimeMillis() - recordingStartTime
                 vm.sendVoiceNote(chatId, uri, duration) {}
             }
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            startRecording()
         }
     }
 
@@ -378,7 +391,15 @@ fun ChatConversationScreen(
                         if (isRecording) {
                             stopRecording()
                         } else {
-                            startRecording()
+                            val permissionCheck = ContextCompat.checkSelfPermission(
+                                context,
+                                android.Manifest.permission.RECORD_AUDIO
+                            )
+                            if (permissionCheck == PackageManager.PERMISSION_GRANTED) {
+                                startRecording()
+                            } else {
+                                permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                            }
                         }
                     },
                     modifier = Modifier
