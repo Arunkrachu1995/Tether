@@ -1,0 +1,26 @@
+package com.tether.app.data
+
+data class UserProfile(
+    val uid: String = "",
+    val email: String = "",
+    val fullName: String = "",
+    val username: String = "",
+    val bio: String = "Hey there! Tethering from my email.",
+    val isOnline: Boolean = true
+)
+
+data class ChatPreview(
+    val chatId: String = "",
+    val participants: List<String> = emptyList(),
+    val participantNames: Map<String, String> = emptyMap(),
+    val participantEmails: Map<String, String> = emptyMap(),
+    val lastMessage: String = "",
+    val lastTimestamp: Long = System.currentTimeMillis()
+)
+
+data class ChatMessage(
+    val id: String = "",
+    val senderId: String = "",
+    val text: String = "",
+    val timestamp: Long = System.currentTimeMillis()
+)
