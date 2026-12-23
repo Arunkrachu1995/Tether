@@ -278,6 +278,35 @@ class TetherViewModel : ViewModel() {
         chatRef.update(mapOf("lastMessage" to trimmed, "lastTimestamp" to now))
     }
 
+    fun sendVoiceNote(chatId: String, audioUri: android.net.Uri, durationMs: Long, onComplete: () -> Unit) {
+        val uid = currentUid ?: return
+        val now = System.currentTimeMillis()
+        val storageRef = com.google.firebase.storage.FirebaseStorage.getInstance().reference
+            .child("voice_notes/$chatId/$now.m4a")
+
+        viewModelScope.launch {
+            try {
+                storageRef.putFile(audioUri).await()
+                val downloadUrl = storageRef.downloadUrl.await().toString()
+
+                val msg = ChatMessage(
+                    senderId = uid,
+                    text = "🎤 Voice note",
+                    timestamp = now,
+                    audioUrl = downloadUrl,
+                    audioDuration = durationMs
+                )
+                val chatRef = db.collection("chats").document(chatId)
+                chatRef.collection("messages").add(msg).await()
+                chatRef.update(mapOf("lastMessage" to "🎤 Voice note", "lastTimestamp" to now)).await()
+                onComplete()
+            } catch (e: Exception) {
+                _statusMessage.value = e.localizedMessage ?: "Failed to send voice note"
+                onComplete()
+            }
+        }
+    }
+
     fun editMessage(chatId: String, messageId: String, newText: String, messageTimestamp: Long, onResult: (Boolean, String?) -> Unit) {
         val trimmed = newText.trim()
         if (trimmed.isEmpty()) {

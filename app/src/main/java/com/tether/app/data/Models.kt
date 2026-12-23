@@ -26,5 +26,7 @@ data class ChatMessage(
     val text: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val isEdited: Boolean = false,
-    val isDeletedForEveryone: Boolean = false
+    val isDeletedForEveryone: Boolean = false,
+    val audioUrl: String = "",
+    val audioDuration: Long = 0L
 )

@@ -1,6 +1,8 @@
 package com.tether.app.ui.screens
 
 import android.content.Intent
+import android.media.MediaPlayer
+import android.media.MediaRecorder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -158,6 +160,58 @@ fun ChatConversationScreen(
     var editText by remember { mutableStateOf("") }
     var editError by remember { mutableStateOf<String?>(null) }
 
+    val context = LocalContext.current
+    var isRecording by remember { mutableStateOf(false) }
+    var mediaRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingFilePath by remember { mutableStateOf<String?>(null) }
+    var recordingStartTime by remember { mutableStateOf(0L) }
+
+    fun startRecording() {
+        try {
+            val outputDir = context.cacheDir
+            val outputFile = java.io.File.createTempFile("voice_", ".m4a", outputDir)
+            recordingFilePath = outputFile.absolutePath
+
+            mediaRecorder = (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }).apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setOutputFile(outputFile.absolutePath)
+                prepare()
+                start()
+            }
+            isRecording = true
+            recordingStartTime = System.currentTimeMillis()
+        } catch (_: Exception) {
+            isRecording = false
+        }
+    }
+
+    fun stopRecording() {
+        try {
+            mediaRecorder?.apply {
+                stop()
+                release()
+            }
+        } catch (_: Exception) {}
+        mediaRecorder = null
+        isRecording = false
+
+        recordingFilePath?.let { path ->
+            val file = java.io.File(path)
+            if (file.exists()) {
+                val uri = android.net.Uri.fromFile(file)
+                val duration = System.currentTimeMillis() - recordingStartTime
+                vm.sendVoiceNote(chatId, uri, duration) {}
+            }
+        }
+    }
+
     selectedMessageForAction?.let { msg ->
         val canEdit = System.currentTimeMillis() - msg.timestamp <= 15 * 60 * 1000L
         AlertDialog(
@@ -166,7 +220,7 @@ fun ChatConversationScreen(
             containerColor = TetherSurface,
             text = {
                 Column {
-                    if (canEdit && !msg.isDeletedForEveryone) {
+                    if (canEdit && !msg.isDeletedForEveryone && msg.audioUrl.isBlank()) {
                         TextButton(onClick = {
                             editingMessage = msg
                             editText = msg.text
@@ -277,20 +331,24 @@ fun ChatConversationScreen(
                                 }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            Column {
-                                Text(
-                                    text = if (msg.isDeletedForEveryone) "This message was deleted" else msg.text,
-                                    color = if (isMine) Color.Black else TetherTextPrimary,
-                                    fontSize = 15.sp,
-                                    fontStyle = if (msg.isDeletedForEveryone) FontStyle.Italic else FontStyle.Normal
-                                )
-                                if (msg.isEdited && !msg.isDeletedForEveryone) {
-                                    Spacer(modifier = Modifier.height(2.dp))
+                            if (msg.audioUrl.isNotBlank()) {
+                                VoiceMessageBubble(audioUrl = msg.audioUrl, durationMs = msg.audioDuration, isMine = isMine)
+                            } else {
+                                Column {
                                     Text(
-                                        text = "edited",
-                                        color = if (isMine) Color.DarkGray else TetherTextSecondary,
-                                        fontSize = 10.sp
+                                        text = if (msg.isDeletedForEveryone) "This message was deleted" else msg.text,
+                                        color = if (isMine) Color.Black else TetherTextPrimary,
+                                        fontSize = 15.sp,
+                                        fontStyle = if (msg.isDeletedForEveryone) FontStyle.Italic else FontStyle.Normal
                                     )
+                                    if (msg.isEdited && !msg.isDeletedForEveryone) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "edited",
+                                            color = if (isMine) Color.DarkGray else TetherTextSecondary,
+                                            fontSize = 10.sp
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -306,9 +364,10 @@ fun ChatConversationScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
+                    value = if (isRecording) "Recording voice note..." else inputText,
+                    onValueChange = { if (!isRecording) inputText = it },
                     placeholder = { Text("Type a message...") },
+                    enabled = !isRecording,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(24.dp),
                     singleLine = true
@@ -316,14 +375,107 @@ fun ChatConversationScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 IconButton(
                     onClick = {
-                        vm.sendMessage(chatId, inputText)
-                        inputText = ""
+                        if (isRecording) {
+                            stopRecording()
+                        } else {
+                            startRecording()
+                        }
+                    },
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(if (isRecording) TetherDanger else TetherSurface)
+                ) {
+                    Icon(
+                        if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
+                        contentDescription = "Record Voice Note",
+                        tint = if (isRecording) Color.White else TetherTeal
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = {
+                        if (!isRecording && inputText.isNotBlank()) {
+                            vm.sendMessage(chatId, inputText)
+                            inputText = ""
+                        }
                     },
                     modifier = Modifier.size(46.dp).clip(CircleShape).background(TetherTeal)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.Black)
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun VoiceMessageBubble(audioUrl: String, durationMs: Long, isMine: Boolean) {
+    var isPlaying by remember { mutableStateOf(false) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    DisposableEffect(audioUrl) {
+        onDispose {
+            mediaPlayer?.release()
+        }
+    }
+
+    Row(
+        modifier = Modifier.width(200.dp).padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = {
+                if (isPlaying) {
+                    mediaPlayer?.pause()
+                    isPlaying = false
+                } else {
+                    if (mediaPlayer == null) {
+                        mediaPlayer = MediaPlayer().apply {
+                            setDataSource(audioUrl)
+                            prepareAsync()
+                            setOnPreparedListener { start(); isPlaying = true }
+                            setOnCompletionListener { isPlaying = false }
+                        }
+                    } else {
+                        mediaPlayer?.start()
+                        isPlaying = true
+                    }
+                }
+            },
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(if (isMine) Color.Black else TetherTeal)
+        ) {
+            Icon(
+                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = "Play/Pause",
+                tint = if (isMine) TetherTeal else Color.Black
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(22.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val heights = listOf(8, 14, 20, 12, 22, 16, 10, 18, 24, 14, 8)
+                heights.forEach { h ->
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(h.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (isMine) Color.Black.copy(alpha = 0.7f) else TetherTeal.copy(alpha = 0.8f))
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            val seconds = (durationMs / 1000).toInt()
+            Text(
+                text = String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60),
+                color = if (isMine) Color.DarkGray else TetherTextSecondary,
+                fontSize = 11.sp
+            )
         }
     }
 }
