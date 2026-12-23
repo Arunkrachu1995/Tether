@@ -311,6 +311,49 @@ class TetherViewModel : ViewModel() {
         }
     }
 
+    fun sendImageMessage(chatId: String, imageBase64: String) {
+        val uid = currentUid ?: return
+        val now = System.currentTimeMillis()
+        val msg = ChatMessage(
+            senderId = uid,
+            text = "📷 Photo",
+            timestamp = now,
+            imageUrl = imageBase64
+        )
+        val chatRef = db.collection("chats").document(chatId)
+        chatRef.collection("messages").add(msg)
+        chatRef.update(mapOf("lastMessage" to "📷 Photo", "lastTimestamp" to now))
+    }
+
+    fun sendDocumentMessage(chatId: String, docName: String, docUriStr: String) {
+        val uid = currentUid ?: return
+        val now = System.currentTimeMillis()
+        val msg = ChatMessage(
+            senderId = uid,
+            text = "📁 Document: $docName",
+            timestamp = now,
+            documentUrl = docUriStr,
+            documentName = docName
+        )
+        val chatRef = db.collection("chats").document(chatId)
+        chatRef.collection("messages").add(msg)
+        chatRef.update(mapOf("lastMessage" to "📁 Document: $docName", "lastTimestamp" to now))
+    }
+
+    fun sendLocationMessage(chatId: String, locationText: String) {
+        val uid = currentUid ?: return
+        val now = System.currentTimeMillis()
+        val msg = ChatMessage(
+            senderId = uid,
+            text = "📍 Location: $locationText",
+            timestamp = now,
+            locationText = locationText
+        )
+        val chatRef = db.collection("chats").document(chatId)
+        chatRef.collection("messages").add(msg)
+        chatRef.update(mapOf("lastMessage" to "📍 Location", "lastTimestamp" to now))
+    }
+
     fun editMessage(chatId: String, messageId: String, newText: String, messageTimestamp: Long, onResult: (Boolean, String?) -> Unit) {
         val trimmed = newText.trim()
         if (trimmed.isEmpty()) {

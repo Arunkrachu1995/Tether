@@ -28,5 +28,9 @@ data class ChatMessage(
     val isEdited: Boolean = false,
     val isDeletedForEveryone: Boolean = false,
     val audioUrl: String = "",
-    val audioDuration: Long = 0L
+    val audioDuration: Long = 0L,
+    val imageUrl: String = "",
+    val documentUrl: String = "",
+    val documentName: String = "",
+    val locationText: String = ""
 )

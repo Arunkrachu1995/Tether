@@ -3,10 +3,12 @@ package com.tether.app.ui.screens
 import android.content.Intent
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
+import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,6 +36,29 @@ import com.tether.app.data.ChatMessage
 import com.tether.app.viewmodel.TetherViewModel
 import java.text.SimpleDateFormat
 import java.util.*
+
+fun getFileName(context: android.content.Context, uri: Uri): String? {
+    var result: String? = null
+    if (uri.scheme == "content") {
+        val cursor = context.contentResolver.query(uri, null, null, null, null)
+        try {
+            if (cursor != null && cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx != -1) result = cursor.getString(idx)
+            }
+        } finally {
+            cursor?.close()
+        }
+    }
+    if (result == null) {
+        result = uri.path
+        val cut = result?.lastIndexOf('/')
+        if (cut != null && cut != -1) {
+            result = result?.substring(cut + 1)
+        }
+    }
+    return result
+}
 
 // SCREEN 4: CHATS HOME
 @OptIn(ExperimentalMaterial3Api::class)
@@ -169,6 +194,27 @@ fun ChatConversationScreen(
     var mediaRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFilePath by remember { mutableStateOf<String?>(null) }
     var recordingStartTime by remember { mutableStateOf(0L) }
+    var showAttachmentMenu by remember { mutableStateOf(false) }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let {
+            val b64 = vm.uriToBase64(context, it)
+            if (b64.isNotBlank()) {
+                vm.sendImageMessage(chatId, b64)
+            }
+        }
+    }
+
+    val docPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let {
+            val name = getFileName(context, it) ?: "Document.pdf"
+            vm.sendDocumentMessage(chatId, name, it.toString())
+        }
+    }
 
     fun startRecording() {
         try {
@@ -212,7 +258,7 @@ fun ChatConversationScreen(
         recordingFilePath?.let { path ->
             val file = java.io.File(path)
             if (file.exists()) {
-                val uri = android.net.Uri.fromFile(file)
+                val uri = Uri.fromFile(file)
                 val duration = System.currentTimeMillis() - recordingStartTime
                 vm.sendVoiceNote(chatId, uri, duration) {}
             }
@@ -229,6 +275,46 @@ fun ChatConversationScreen(
         }
     }
 
+    if (showAttachmentMenu) {
+        AlertDialog(
+            onDismissRequest = { showAttachmentMenu = false },
+            title = { Text("Share Attachment", color = TetherTextPrimary) },
+            containerColor = TetherSurface,
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        showAttachmentMenu = false
+                        imagePickerLauncher.launch("image/*")
+                    }) {
+                        Icon(Icons.Default.Image, contentDescription = null, tint = TetherTeal)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Gallery (Photo)", color = TetherTextPrimary, fontSize = 16.sp)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(onClick = {
+                        showAttachmentMenu = false
+                        val locationStr = "Mountain View, CA (Current Location)"
+                        vm.sendLocationMessage(chatId, locationStr)
+                    }) {
+                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = TetherTeal)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Share Current Location", color = TetherTextPrimary, fontSize = 16.sp)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(onClick = {
+                        showAttachmentMenu = false
+                        docPickerLauncher.launch("*/*")
+                    }) {
+                        Icon(Icons.Default.Description, contentDescription = null, tint = TetherTeal)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Document (File)", color = TetherTextPrimary, fontSize = 16.sp)
+                    }
+                }
+            },
+            confirmButton = {}
+        )
+    }
+
     selectedMessageForAction?.let { msg ->
         val canEdit = System.currentTimeMillis() - msg.timestamp <= 15 * 60 * 1000L
         AlertDialog(
@@ -237,7 +323,7 @@ fun ChatConversationScreen(
             containerColor = TetherSurface,
             text = {
                 Column {
-                    if (canEdit && !msg.isDeletedForEveryone && msg.audioUrl.isBlank()) {
+                    if (canEdit && !msg.isDeletedForEveryone && msg.audioUrl.isBlank() && msg.imageUrl.isBlank() && msg.documentUrl.isBlank() && msg.locationText.isBlank()) {
                         TextButton(onClick = {
                             editingMessage = msg
                             editText = msg.text
@@ -364,6 +450,53 @@ fun ChatConversationScreen(
                         ) {
                             if (msg.audioUrl.isNotBlank()) {
                                 VoiceMessageBubble(audioUrl = msg.audioUrl, durationMs = msg.audioDuration, isMine = isMine)
+                            } else if (msg.imageUrl.isNotBlank()) {
+                                Column {
+                                    coil.compose.AsyncImage(
+                                        model = vm.base64ToByteArray(msg.imageUrl),
+                                        contentDescription = "Shared Photo",
+                                        modifier = Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                    if (msg.isEdited && !msg.isDeletedForEveryone) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(text = "edited", color = if (isMine) Color.DarkGray else TetherTextSecondary, fontSize = 10.sp)
+                                    }
+                                }
+                            } else if (msg.documentUrl.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.width(220.dp).clickable {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(msg.documentUrl))
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {}
+                                    }.padding(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = if (isMine) Color.Black else TetherTeal, modifier = Modifier.size(36.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(msg.documentName.ifBlank { "Document" }, color = if (isMine) Color.Black else TetherTextPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text("Tap to open file", color = if (isMine) Color.DarkGray else TetherTextSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                            } else if (msg.locationText.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.width(220.dp).clickable {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(msg.locationText)}"))
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {}
+                                    }.padding(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.Place, contentDescription = null, tint = if (isMine) Color.Black else TetherTeal, modifier = Modifier.size(36.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Live Location", color = if (isMine) Color.Black else TetherTextPrimary, fontWeight = FontWeight.Bold)
+                                        Text(msg.locationText, color = if (isMine) Color.DarkGray else TetherTextSecondary, fontSize = 11.sp, maxLines = 2)
+                                    }
+                                }
                             } else {
                                 Column {
                                     Text(
@@ -394,6 +527,13 @@ fun ChatConversationScreen(
                     .padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                IconButton(
+                    onClick = { showAttachmentMenu = true },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = TetherTeal)
+                }
+                Spacer(modifier = Modifier.width(4.dp))
                 OutlinedTextField(
                     value = if (isRecording) "Recording voice note..." else inputText,
                     onValueChange = { if (!isRecording) inputText = it },
