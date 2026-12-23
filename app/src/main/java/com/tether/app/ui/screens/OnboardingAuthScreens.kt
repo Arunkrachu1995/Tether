@@ -171,6 +171,7 @@ fun ProfileSetupScreen(vm: TetherViewModel, onProfileDone: () -> Unit) {
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("Hey there! Tethering from my email.") }
     var selectedImageUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri: android.net.Uri? ->
@@ -239,7 +240,10 @@ fun ProfileSetupScreen(vm: TetherViewModel, onProfileDone: () -> Unit) {
 
         Spacer(modifier = Modifier.weight(1f))
         Button(
-            onClick = { vm.saveProfile(fullName, username, bio, selectedImageUri, onProfileDone) },
+            onClick = {
+                val base64 = selectedImageUri?.let { vm.uriToBase64(context, it) } ?: ""
+                vm.saveProfile(fullName, username, bio, base64, onProfileDone)
+            },
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)

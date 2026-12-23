@@ -200,6 +200,7 @@ fun EditProfileScreen(
     var selectedImageUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var removePhoto by remember { mutableStateOf(false) }
     val status by vm.statusMessage.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
@@ -310,7 +311,8 @@ fun EditProfileScreen(
             Spacer(modifier = Modifier.weight(1f))
             Button(
                 onClick = {
-                    vm.updateProfile(fullName, username, bio, selectedImageUri, removePhoto) {
+                    val base64 = selectedImageUri?.let { vm.uriToBase64(context, it) } ?: ""
+                    vm.updateProfile(fullName, username, bio, base64, removePhoto) {
                         onBack()
                     }
                 },

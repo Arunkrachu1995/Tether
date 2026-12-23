@@ -80,25 +80,21 @@ class TetherViewModel : ViewModel() {
         }
     }
 
-    fun saveProfile(fullName: String, username: String, bio: String, photoUri: android.net.Uri?, onSaved: () -> Unit) {
+    fun saveProfile(fullName: String, username: String, bio: String, photoBase64: String, onSaved: () -> Unit) {
         val user = auth.currentUser ?: return
+        val currentPhoto = _currentUser.value?.photoUrl ?: ""
+        val finalPhoto = if (photoBase64.isNotEmpty()) photoBase64 else currentPhoto
+        val profile = UserProfile(
+            uid = user.uid,
+            email = (user.email ?: "").lowercase(),
+            fullName = fullName.trim().ifEmpty { "Tether User" },
+            username = username.trim().removePrefix("@"),
+            bio = bio.trim(),
+            photoUrl = finalPhoto,
+            isOnline = true
+        )
         viewModelScope.launch {
             try {
-                var photoUrl = _currentUser.value?.photoUrl ?: ""
-                if (photoUri != null) {
-                    val ref = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("profile_pics/${user.uid}.jpg")
-                    ref.putFile(photoUri).await()
-                    photoUrl = ref.downloadUrl.await().toString()
-                }
-                val profile = UserProfile(
-                    uid = user.uid,
-                    email = (user.email ?: "").lowercase(),
-                    fullName = fullName.trim().ifEmpty { "Tether User" },
-                    username = username.trim().removePrefix("@"),
-                    bio = bio.trim(),
-                    photoUrl = photoUrl,
-                    isOnline = true
-                )
                 db.collection("users").document(user.uid).set(profile).await()
                 _currentUser.value = profile
                 observeChats()
@@ -110,14 +106,14 @@ class TetherViewModel : ViewModel() {
     }
 
     fun saveProfile(fullName: String, username: String, bio: String, onSaved: () -> Unit) {
-        saveProfile(fullName, username, bio, null, onSaved)
+        saveProfile(fullName, username, bio, "", onSaved)
     }
 
     fun updateProfile(
         fullName: String,
         username: String,
         bio: String,
-        photoUri: android.net.Uri?,
+        photoBase64: String,
         removePhoto: Boolean,
         onUpdated: () -> Unit
     ) {
@@ -127,18 +123,8 @@ class TetherViewModel : ViewModel() {
                 var photoUrl = _currentUser.value?.photoUrl ?: ""
                 if (removePhoto) {
                     photoUrl = ""
-                    try {
-                        val ref = com.google.firebase.storage.FirebaseStorage.getInstance()
-                            .reference.child("profile_pics/${user.uid}.jpg")
-                        ref.delete().await()
-                    } catch (e: Exception) {
-                        android.util.Log.d("Tether", "Delete photo ignored: ${e.localizedMessage}")
-                    }
-                } else if (photoUri != null) {
-                    val ref = com.google.firebase.storage.FirebaseStorage.getInstance()
-                        .reference.child("profile_pics/${user.uid}.jpg")
-                    ref.putFile(photoUri).await()
-                    photoUrl = ref.downloadUrl.await().toString()
+                } else if (photoBase64.isNotEmpty()) {
+                    photoUrl = photoBase64
                 }
                 val profile = UserProfile(
                     uid = user.uid,
@@ -156,6 +142,21 @@ class TetherViewModel : ViewModel() {
             } catch (e: Exception) {
                 _statusMessage.value = e.localizedMessage ?: "Failed to update profile"
             }
+        }
+    }
+
+    fun uriToBase64(context: android.content.Context, uri: android.net.Uri): String {
+        return try {
+            val inputStream = context.contentResolver.openInputStream(uri)
+            val bitmap = android.graphics.BitmapFactory.decodeStream(inputStream)
+            inputStream?.close()
+            val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, 300, 300, true)
+            val outputStream = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, outputStream)
+            val bytes = outputStream.toByteArray()
+            "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.DEFAULT)
+        } catch (e: Exception) {
+            ""
         }
     }
 
