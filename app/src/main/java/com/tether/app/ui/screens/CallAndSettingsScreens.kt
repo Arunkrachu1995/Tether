@@ -134,7 +134,7 @@ fun SettingsScreen(
                     ) {
                         if (!profile?.photoUrl.isNullOrBlank()) {
                             coil.compose.AsyncImage(
-                                model = profile?.photoUrl,
+                                model = vm.base64ToByteArray(profile?.photoUrl),
                                 contentDescription = "Profile Picture",
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop
@@ -251,7 +251,7 @@ fun EditProfileScreen(
                     )
                 } else if (!currentPhotoUrl.isNullOrBlank() && !removePhoto) {
                     coil.compose.AsyncImage(
-                        model = currentPhotoUrl,
+                        model = vm.base64ToByteArray(currentPhotoUrl),
                         contentDescription = "Profile Picture",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop

@@ -113,7 +113,7 @@ fun ChatsHomeScreen(
                         ) {
                             if (otherPhoto.isNotBlank()) {
                                 coil.compose.AsyncImage(
-                                    model = otherPhoto,
+                                    model = vm.base64ToByteArray(otherPhoto),
                                     contentDescription = "Peer Profile Picture",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
@@ -307,7 +307,7 @@ fun NewConversationScreen(
                         ) {
                             if (user.photoUrl.isNotBlank()) {
                                 coil.compose.AsyncImage(
-                                    model = user.photoUrl,
+                                    model = vm.base64ToByteArray(user.photoUrl),
                                     contentDescription = "User Profile Picture",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop

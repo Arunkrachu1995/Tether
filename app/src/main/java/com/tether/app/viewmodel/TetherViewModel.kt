@@ -160,6 +160,16 @@ class TetherViewModel : ViewModel() {
         }
     }
 
+    fun base64ToByteArray(base64Str: String?): ByteArray? {
+        if (base64Str.isNullOrBlank()) return null
+        return try {
+            val cleanStr = if (base64Str.contains(",")) base64Str.substringAfter(",") else base64Str
+            android.util.Base64.decode(cleanStr, android.util.Base64.DEFAULT)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun loadCurrentUserProfile() {
         val uid = currentUid ?: return
         viewModelScope.launch {
