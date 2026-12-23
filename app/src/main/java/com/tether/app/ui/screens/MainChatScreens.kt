@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tether.app.ui.theme.*
 import com.tether.app.data.ChatMessage
+import com.tether.app.data.ChatPreview
 import com.tether.app.viewmodel.TetherViewModel
 import java.text.SimpleDateFormat
 import java.util.*
@@ -62,6 +64,43 @@ fun getFileName(context: android.content.Context, uri: Uri): String? {
     return result
 }
 
+fun launchBiometricPrompt(
+    context: android.content.Context,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+) {
+    val activity = context as? androidx.fragment.app.FragmentActivity
+    if (activity == null) {
+        onSuccess()
+        return
+    }
+
+    val executor = ContextCompat.getMainExecutor(context)
+    val biometricPrompt = androidx.biometric.BiometricPrompt(
+        activity,
+        executor,
+        object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                onSuccess()
+            }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                onError(errString.toString())
+            }
+            override fun onAuthenticationFailed() {
+                onError("Authentication failed")
+            }
+        }
+    )
+
+    val promptInfo = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+        .setTitle("Stealth Vault")
+        .setSubtitle("Authenticate with fingerprint or face unlock to access hidden chats")
+        .setNegativeButtonText("Cancel")
+        .build()
+
+    biometricPrompt.authenticate(promptInfo)
+}
+
 // SCREEN 4: CHATS HOME
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,14 +111,73 @@ fun ChatsHomeScreen(
     onOpenSettings: () -> Unit
 ) {
     val chats by vm.chats.collectAsState()
+    val hiddenChats by vm.hiddenChats.collectAsState()
+    val isVaultUnlocked by vm.isStealthVaultUnlocked.collectAsState()
+    val displayChats = if (isVaultUnlocked) hiddenChats else chats
     val myUid = vm.currentUid ?: ""
+    val context = LocalContext.current
+    var selectedChatForHide by remember { mutableStateOf<ChatPreview?>(null) }
+
+    selectedChatForHide?.let { chat ->
+        AlertDialog(
+            onDismissRequest = { selectedChatForHide = null },
+            title = { Text(if (chat.isHidden) "Unhide Chat" else "Hide in Stealth Vault", color = TetherTextPrimary) },
+            containerColor = TetherSurface,
+            text = {
+                Text(
+                    if (chat.isHidden) "Move this chat back to the main Chats Home screen?" else "Hide this chat into Stealth Vault (accessible by long-pressing the TETHER logo and passing biometric auth)?",
+                    color = TetherTextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.toggleHideChat(chat.chatId, chat.isHidden)
+                        selectedChatForHide = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)
+                ) {
+                    Text(if (chat.isHidden) "Unhide" else "Hide", color = Color.Black)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedChatForHide = null }) {
+                    Text("Cancel", color = TetherTextSecondary)
+                }
+            }
+        )
+    }
 
     Scaffold(
         containerColor = TetherBg,
         topBar = {
             TopAppBar(
-                title = { Text("TETHER", color = TetherTeal, fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        if (isVaultUnlocked) "🔒 Stealth Vault" else "TETHER",
+                        color = TetherTeal,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.pointerInput(isVaultUnlocked) {
+                            detectTapGestures(
+                                onLongPress = {
+                                    if (isVaultUnlocked) {
+                                        vm.lockStealthVault()
+                                    } else {
+                                        launchBiometricPrompt(context, onSuccess = {
+                                            vm.isStealthVaultUnlocked.value = true
+                                        }, onError = {})
+                                    }
+                                }
+                            )
+                        }
+                    )
+                },
                 actions = {
+                    if (isVaultUnlocked) {
+                        IconButton(onClick = { vm.lockStealthVault() }) {
+                            Icon(Icons.Default.Lock, contentDescription = "Lock Vault", tint = TetherTeal)
+                        }
+                    }
                     IconButton(onClick = onNewChat) {
                         Icon(Icons.Default.PersonAdd, contentDescription = "Add via Email", tint = TetherTeal)
                     }
@@ -104,25 +202,27 @@ fun ChatsHomeScreen(
             }
         }
     ) { padding ->
-        if (chats.isEmpty()) {
+        if (displayChats.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No conversations yet", color = TetherTextSecondary)
+                    Text(if (isVaultUnlocked) "No hidden chats in Stealth Vault" else "No conversations yet", color = TetherTextSecondary)
                     Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = onNewChat,
-                        colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)
-                    ) {
-                        Text("Start Chat via Email", color = Color.Black)
+                    if (!isVaultUnlocked) {
+                        Button(
+                            onClick = onNewChat,
+                            colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)
+                        ) {
+                            Text("Start Chat via Email", color = Color.Black)
+                        }
                     }
                 }
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
-                items(chats) { chat ->
+                items(displayChats) { chat ->
                     val otherUid = chat.participants.firstOrNull { it != myUid } ?: ""
                     val otherName = chat.participantNames[otherUid] ?: "Unknown"
                     val otherPhoto = chat.participantPhotos[otherUid] ?: ""
@@ -132,7 +232,12 @@ fun ChatsHomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenChat(chat.chatId, otherName) }
+                            .pointerInput(chat.chatId) {
+                                detectTapGestures(
+                                    onTap = { onOpenChat(chat.chatId, otherName) },
+                                    onLongPress = { selectedChatForHide = chat }
+                                )
+                            }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -158,7 +263,13 @@ fun ChatsHomeScreen(
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(otherName, color = TetherTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(otherName, color = TetherTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                if (chat.isHidden) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(Icons.Default.Lock, contentDescription = "Hidden", tint = TetherTeal, modifier = Modifier.size(14.dp))
+                                }
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(chat.lastMessage, color = TetherTextSecondary, maxLines = 1, fontSize = 14.sp)
                         }
@@ -888,7 +999,7 @@ fun NewConversationScreen(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Email, contentDescription = null, tint = TetherTeal)
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("Invite by Email", color = TetherTeal)
             }
         }

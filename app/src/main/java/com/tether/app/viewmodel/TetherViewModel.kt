@@ -10,7 +10,10 @@ import com.tether.app.data.ChatMessage
 import com.tether.app.data.ChatPreview
 import com.tether.app.data.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -22,8 +25,25 @@ class TetherViewModel : ViewModel() {
     private val _currentUser = MutableStateFlow<UserProfile?>(null)
     val currentUser: StateFlow<UserProfile?> = _currentUser
 
-    private val _chats = MutableStateFlow<List<ChatPreview>>(emptyList())
-    val chats: StateFlow<List<ChatPreview>> = _chats
+    private val _allChats = MutableStateFlow<List<ChatPreview>>(emptyList())
+    val chats: StateFlow<List<ChatPreview>> = _allChats
+        .map { list -> list.filter { !it.isHidden } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val hiddenChats: StateFlow<List<ChatPreview>> = _allChats
+        .map { list -> list.filter { it.isHidden } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val isStealthVaultUnlocked = MutableStateFlow(false)
+
+    fun lockStealthVault() {
+        isStealthVaultUnlocked.value = false
+    }
+
+    fun toggleHideChat(chatId: String, currentHidden: Boolean) {
+        db.collection("chats").document(chatId)
+            .update("isHidden", !currentHidden)
+    }
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages
@@ -198,7 +218,7 @@ class TetherViewModel : ViewModel() {
                     val list = snapshot.documents
                         .mapNotNull { it.toObject(ChatPreview::class.java) }
                         .sortedByDescending { it.lastTimestamp }
-                    _chats.value = list
+                    _allChats.value = list
                 }
             }
     }
@@ -421,9 +441,10 @@ class TetherViewModel : ViewModel() {
         chatListener?.remove()
         auth.signOut()
         _currentUser.value = null
-        _chats.value = emptyList()
+        _allChats.value = emptyList()
         _messages.value = emptyList()
         _currentChat.value = null
+        isStealthVaultUnlocked.value = false
         onSignedOut()
     }
 
