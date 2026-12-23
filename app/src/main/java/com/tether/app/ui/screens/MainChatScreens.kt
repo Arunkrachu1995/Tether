@@ -24,8 +24,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -184,6 +186,7 @@ fun ChatConversationScreen(
     val messages by vm.messages.collectAsState()
     val myUid = vm.currentUid ?: ""
     var inputText by remember { mutableStateOf("") }
+    var isWhisperMode by remember { mutableStateOf(false) }
     var selectedMessageForAction by remember { mutableStateOf<ChatMessage?>(null) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -323,7 +326,7 @@ fun ChatConversationScreen(
             containerColor = TetherSurface,
             text = {
                 Column {
-                    if (canEdit && !msg.isDeletedForEveryone && msg.audioUrl.isBlank() && msg.imageUrl.isBlank() && msg.documentUrl.isBlank() && msg.locationText.isBlank()) {
+                    if (canEdit && !msg.isDeletedForEveryone && msg.audioUrl.isBlank() && msg.imageUrl.isBlank() && msg.documentUrl.isBlank() && msg.locationText.isBlank() && !msg.isWhisper) {
                         TextButton(onClick = {
                             editingMessage = msg
                             editText = msg.text
@@ -497,6 +500,46 @@ fun ChatConversationScreen(
                                         Text(msg.locationText, color = if (isMine) Color.DarkGray else TetherTextSecondary, fontSize = 11.sp, maxLines = 2)
                                     }
                                 }
+                            } else if (msg.isWhisper) {
+                                var isRevealed by remember { mutableStateOf(false) }
+                                Box(
+                                    modifier = Modifier
+                                        .pointerInput(true) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    isRevealed = event.changes.any { it.pressed }
+                                                }
+                                            }
+                                        }
+                                ) {
+                                    Column {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Default.VisibilityOff,
+                                                contentDescription = null,
+                                                tint = if (isMine) Color.Black else TetherTeal,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (isMine || isRevealed) msg.text else "••••••••••••",
+                                                color = if (isMine) Color.Black else TetherTextPrimary,
+                                                fontSize = 15.sp,
+                                                modifier = Modifier.blur(if (isMine || isRevealed) 0.dp else 12.dp)
+                                            )
+                                        }
+                                        if (!isMine && !isRevealed) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                "👻 Hold to reveal whisper",
+                                                color = TetherTeal,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                             } else {
                                 Column {
                                     Text(
@@ -534,10 +577,21 @@ fun ChatConversationScreen(
                     Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = TetherTeal)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
+                IconButton(
+                    onClick = { isWhisperMode = !isWhisperMode },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        if (isWhisperMode) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = "Whisper Mode",
+                        tint = if (isWhisperMode) TetherTeal else TetherTextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
                 OutlinedTextField(
                     value = if (isRecording) "Recording voice note..." else inputText,
                     onValueChange = { if (!isRecording) inputText = it },
-                    placeholder = { Text("Type a message...") },
+                    placeholder = { Text(if (isWhisperMode) "Type a whisper..." else "Type a message...") },
                     enabled = !isRecording,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(24.dp),
@@ -575,11 +629,12 @@ fun ChatConversationScreen(
                 IconButton(
                     onClick = {
                         if (!isRecording && inputText.isNotBlank()) {
-                            vm.sendMessage(chatId, inputText)
+                            vm.sendMessage(chatId, inputText, isWhisperMode)
                             inputText = ""
+                            isWhisperMode = false
                         }
                     },
-                    modifier = Modifier.size(46.dp).clip(CircleShape).background(TetherTeal)
+                    modifier = Modifier.size(46.dp).clip(CircleShape).background(if (isWhisperMode) Color.Magenta else TetherTeal)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.Black)
                 }

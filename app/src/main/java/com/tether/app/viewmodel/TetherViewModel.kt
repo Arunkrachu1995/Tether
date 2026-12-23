@@ -269,17 +269,23 @@ class TetherViewModel : ViewModel() {
             }
     }
 
-    fun sendMessage(chatId: String, text: String) {
+    fun sendMessage(chatId: String, text: String, isWhisper: Boolean = false) {
         val uid = currentUid ?: return
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
 
         val now = System.currentTimeMillis()
-        val msg = ChatMessage(senderId = uid, text = trimmed, timestamp = now)
+        val displayMessage = if (isWhisper) "👻 Whisper message" else trimmed
+        val msg = ChatMessage(
+            senderId = uid,
+            text = trimmed,
+            timestamp = now,
+            isWhisper = isWhisper
+        )
         val chatRef = db.collection("chats").document(chatId)
 
         chatRef.collection("messages").add(msg)
-        chatRef.update(mapOf("lastMessage" to trimmed, "lastTimestamp" to now))
+        chatRef.update(mapOf("lastMessage" to displayMessage, "lastTimestamp" to now))
     }
 
     fun sendVoiceNote(chatId: String, audioUri: android.net.Uri, durationMs: Long, onComplete: () -> Unit) {

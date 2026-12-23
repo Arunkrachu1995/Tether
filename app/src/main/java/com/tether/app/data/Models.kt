@@ -32,5 +32,6 @@ data class ChatMessage(
     val imageUrl: String = "",
     val documentUrl: String = "",
     val documentName: String = "",
-    val locationText: String = ""
+    val locationText: String = "",
+    val isWhisper: Boolean = false
 )
