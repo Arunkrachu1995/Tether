@@ -128,9 +128,12 @@ class TetherViewModel : ViewModel() {
                 if (removePhoto) {
                     photoUrl = ""
                     try {
-                        com.google.firebase.storage.FirebaseStorage.getInstance()
-                            .reference.child("profile_pics/${user.uid}.jpg").delete().await()
-                    } catch (_: Exception) {}
+                        val ref = com.google.firebase.storage.FirebaseStorage.getInstance()
+                            .reference.child("profile_pics/${user.uid}.jpg")
+                        ref.delete().await()
+                    } catch (e: Exception) {
+                        android.util.Log.d("Tether", "Delete photo ignored: ${e.localizedMessage}")
+                    }
                 } else if (photoUri != null) {
                     val ref = com.google.firebase.storage.FirebaseStorage.getInstance()
                         .reference.child("profile_pics/${user.uid}.jpg")
