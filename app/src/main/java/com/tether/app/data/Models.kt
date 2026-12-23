@@ -16,6 +16,7 @@ data class ChatPreview(
     val participantNames: Map<String, String> = emptyMap(),
     val participantEmails: Map<String, String> = emptyMap(),
     val participantPhotos: Map<String, String> = emptyMap(),
+    val scratchpadText: String = "",
     val lastMessage: String = "",
     val lastTimestamp: Long = System.currentTimeMillis()
 )

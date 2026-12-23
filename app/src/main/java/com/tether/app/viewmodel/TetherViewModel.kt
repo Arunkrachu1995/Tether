@@ -28,6 +28,9 @@ class TetherViewModel : ViewModel() {
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages
 
+    private val _currentChat = MutableStateFlow<ChatPreview?>(null)
+    val currentChat: StateFlow<ChatPreview?> = _currentChat
+
     private val _searchResult = MutableStateFlow<UserProfile?>(null)
     val searchResult: StateFlow<UserProfile?> = _searchResult
 
@@ -36,6 +39,7 @@ class TetherViewModel : ViewModel() {
 
     private var chatsListener: ListenerRegistration? = null
     private var messagesListener: ListenerRegistration? = null
+    private var chatListener: ListenerRegistration? = null
 
     val currentUid: String? get() = auth.currentUser?.uid
     val isLoggedIn: Boolean get() = auth.currentUser != null
@@ -396,19 +400,37 @@ class TetherViewModel : ViewModel() {
         }
     }
 
+    fun observeChat(chatId: String) {
+        chatListener?.remove()
+        chatListener = db.collection("chats").document(chatId)
+            .addSnapshotListener { snapshot, _ ->
+                if (snapshot != null && snapshot.exists()) {
+                    _currentChat.value = snapshot.toObject(ChatPreview::class.java)
+                }
+            }
+    }
+
+    fun updateScratchpad(chatId: String, newText: String) {
+        db.collection("chats").document(chatId)
+            .update("scratchpadText", newText)
+    }
+
     fun signOut(onSignedOut: () -> Unit) {
         chatsListener?.remove()
         messagesListener?.remove()
+        chatListener?.remove()
         auth.signOut()
         _currentUser.value = null
         _chats.value = emptyList()
         _messages.value = emptyList()
+        _currentChat.value = null
         onSignedOut()
     }
 
     override fun onCleared() {
         chatsListener?.remove()
         messagesListener?.remove()
+        chatListener?.remove()
         super.onCleared()
     }
 }

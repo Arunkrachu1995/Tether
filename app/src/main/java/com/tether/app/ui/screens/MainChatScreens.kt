@@ -181,9 +181,13 @@ fun ChatConversationScreen(
     onBack: () -> Unit,
     onStartCall: (peerName: String) -> Unit
 ) {
-    LaunchedEffect(chatId) { vm.observeMessages(chatId) }
+    LaunchedEffect(chatId) {
+        vm.observeMessages(chatId)
+        vm.observeChat(chatId)
+    }
 
     val messages by vm.messages.collectAsState()
+    val currentChat by vm.currentChat.collectAsState()
     val myUid = vm.currentUid ?: ""
     var inputText by remember { mutableStateOf("") }
     var isWhisperMode by remember { mutableStateOf(false) }
@@ -198,6 +202,7 @@ fun ChatConversationScreen(
     var recordingFilePath by remember { mutableStateOf<String?>(null) }
     var recordingStartTime by remember { mutableStateOf(0L) }
     var showAttachmentMenu by remember { mutableStateOf(false) }
+    var showScratchpad by remember { mutableStateOf(false) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -318,6 +323,50 @@ fun ChatConversationScreen(
         )
     }
 
+    if (showScratchpad) {
+        ModalBottomSheet(
+            onDismissRequest = { showScratchpad = false },
+            containerColor = TetherSurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Shared Scratchpad", color = TetherTextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    IconButton(onClick = { showScratchpad = false }) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TetherTextPrimary)
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Type notes, links, or checklists. Updates live for both of you.", color = TetherTextSecondary, fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(16.dp))
+
+                var noteText by remember(currentChat?.scratchpadText) {
+                    mutableStateOf(currentChat?.scratchpadText ?: "")
+                }
+
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = {
+                        noteText = it
+                        vm.updateScratchpad(chatId, it)
+                    },
+                    placeholder = { Text("Write quick plans, links, or to-dos here...") },
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+
     selectedMessageForAction?.let { msg ->
         val canEdit = System.currentTimeMillis() - msg.timestamp <= 15 * 60 * 1000L
         AlertDialog(
@@ -405,6 +454,9 @@ fun ChatConversationScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showScratchpad = true }) {
+                        Icon(Icons.Default.NoteAlt, contentDescription = "Shared Scratchpad", tint = TetherTeal)
+                    }
                     IconButton(onClick = { onStartCall(peerName) }) {
                         Icon(Icons.Default.Videocam, contentDescription = "Video Call", tint = TetherTeal)
                     }
@@ -836,7 +888,7 @@ fun NewConversationScreen(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Email, contentDescription = null, tint = TetherTeal)
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text("Invite by Email", color = TetherTeal)
             }
         }
