@@ -328,7 +328,12 @@ fun ChatConversationScreen(
         }
     ) { padding ->
         val status by vm.statusMessage.collectAsState()
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+        ) {
             status?.let {
                 Box(
                     modifier = Modifier.fillMaxWidth().background(TetherSurface).padding(8.dp),
