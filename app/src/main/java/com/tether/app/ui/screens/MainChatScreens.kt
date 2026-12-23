@@ -224,6 +224,8 @@ fun ChatConversationScreen(
     ) { isGranted ->
         if (isGranted) {
             startRecording()
+        } else {
+            vm.setStatusMessage("Microphone permission is required to record voice notes.")
         }
     }
 
@@ -325,7 +327,16 @@ fun ChatConversationScreen(
             )
         }
     ) { padding ->
+        val status by vm.statusMessage.collectAsState()
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            status?.let {
+                Box(
+                    modifier = Modifier.fillMaxWidth().background(TetherSurface).padding(8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(it, color = TetherDanger, fontSize = 12.sp)
+                }
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
                 contentPadding = PaddingValues(vertical = 12.dp)
