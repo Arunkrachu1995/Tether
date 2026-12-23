@@ -113,6 +113,49 @@ class TetherViewModel : ViewModel() {
         saveProfile(fullName, username, bio, null, onSaved)
     }
 
+    fun updateProfile(
+        fullName: String,
+        username: String,
+        bio: String,
+        photoUri: android.net.Uri?,
+        removePhoto: Boolean,
+        onUpdated: () -> Unit
+    ) {
+        val user = auth.currentUser ?: return
+        viewModelScope.launch {
+            try {
+                var photoUrl = _currentUser.value?.photoUrl ?: ""
+                if (removePhoto) {
+                    photoUrl = ""
+                    try {
+                        com.google.firebase.storage.FirebaseStorage.getInstance()
+                            .reference.child("profile_pics/${user.uid}.jpg").delete().await()
+                    } catch (_: Exception) {}
+                } else if (photoUri != null) {
+                    val ref = com.google.firebase.storage.FirebaseStorage.getInstance()
+                        .reference.child("profile_pics/${user.uid}.jpg")
+                    ref.putFile(photoUri).await()
+                    photoUrl = ref.downloadUrl.await().toString()
+                }
+                val profile = UserProfile(
+                    uid = user.uid,
+                    email = (user.email ?: "").lowercase(),
+                    fullName = fullName.trim().ifEmpty { "Tether User" },
+                    username = username.trim().removePrefix("@"),
+                    bio = bio.trim(),
+                    photoUrl = photoUrl,
+                    isOnline = true
+                )
+                db.collection("users").document(user.uid).set(profile).await()
+                _currentUser.value = profile
+                observeChats()
+                onUpdated()
+            } catch (e: Exception) {
+                _statusMessage.value = e.localizedMessage ?: "Failed to update profile"
+            }
+        }
+    }
+
     fun loadCurrentUserProfile() {
         val uid = currentUid ?: return
         viewModelScope.launch {

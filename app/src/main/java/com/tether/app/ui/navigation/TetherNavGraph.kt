@@ -75,9 +75,16 @@ fun TetherNavGraph() {
             SettingsScreen(
                 vm = vm,
                 onBack = { navController.popBackStack() },
+                onEditProfile = { navController.navigate("edit_profile") },
                 onSignedOut = {
                     navController.navigate("welcome") { popUpTo(0) { inclusive = true } }
                 }
+            )
+        }
+        composable("edit_profile") {
+            EditProfileScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
             )
         }
     }

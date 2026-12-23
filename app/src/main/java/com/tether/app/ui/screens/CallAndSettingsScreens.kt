@@ -1,6 +1,7 @@
 package com.tether.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +102,7 @@ fun CallScreen(peerName: String, onEndCall: () -> Unit) {
 fun SettingsScreen(
     vm: TetherViewModel,
     onBack: () -> Unit,
+    onEditProfile: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val profile by vm.currentUser.collectAsState()
@@ -123,7 +125,7 @@ fun SettingsScreen(
             Card(
                 colors = CardDefaults.cardColors(containerColor = TetherSurface),
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().clickable { onEditProfile() }
             ) {
                 Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -147,23 +149,25 @@ fun SettingsScreen(
                         }
                     }
                     Spacer(modifier = Modifier.width(14.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(profile?.fullName ?: "Tether User", color = TetherTextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(profile?.email ?: "", color = TetherTextSecondary, fontSize = 13.sp)
                     }
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Edit Profile", tint = TetherTeal)
                 }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
             listOf(
-                "Account & Privacy",
-                "Email Settings (Verified)",
-                "Chat Backup & Storage",
-                "Notifications",
-                "Help & Support"
-            ).forEach { title ->
+                "Account & Privacy" to onEditProfile,
+                "Email Settings (Verified)" to {},
+                "Chat Backup & Storage" to {},
+                "Notifications" to {},
+                "Help & Support" to {}
+            ).forEach { (title, action) ->
                 ListItem(
                     headlineContent = { Text(title, color = TetherTextPrimary) },
+                    modifier = Modifier.clickable { action() },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                 )
                 HorizontalDivider(color = TetherSurface)
@@ -177,6 +181,144 @@ fun SettingsScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = TetherDanger)
             ) {
                 Text("Sign Out", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+// SCREEN 9: EDIT PROFILE
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditProfileScreen(
+    vm: TetherViewModel,
+    onBack: () -> Unit
+) {
+    val profile by vm.currentUser.collectAsState()
+    var fullName by remember(profile) { mutableStateOf(profile?.fullName ?: "") }
+    var username by remember(profile) { mutableStateOf(profile?.username ?: "") }
+    var bio by remember(profile) { mutableStateOf(profile?.bio ?: "") }
+    var selectedImageUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var removePhoto by remember { mutableStateOf(false) }
+    val status by vm.statusMessage.collectAsState()
+
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri: android.net.Uri? ->
+        uri?.let {
+            selectedImageUri = it
+            removePhoto = false
+        }
+    }
+
+    Scaffold(
+        containerColor = TetherBg,
+        topBar = {
+            TopAppBar(
+                title = { Text("Edit Profile", color = TetherTextPrimary) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TetherTextPrimary)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = TetherBg)
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(100.dp)
+                    .clip(CircleShape)
+                    .background(TetherSurface)
+                    .clickable { launcher.launch("image/*") },
+                contentAlignment = Alignment.Center
+            ) {
+                val currentPhotoUrl = profile?.photoUrl
+                if (selectedImageUri != null) {
+                    coil.compose.AsyncImage(
+                        model = selectedImageUri,
+                        contentDescription = "New Profile Picture",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                } else if (!currentPhotoUrl.isNullOrBlank() && !removePhoto) {
+                    coil.compose.AsyncImage(
+                        model = currentPhotoUrl,
+                        contentDescription = "Profile Picture",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                } else {
+                    Icon(Icons.Default.Person, contentDescription = null, tint = TetherTeal, modifier = Modifier.size(50.dp))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { launcher.launch("image/*") }) {
+                    Text("Change Photo", color = TetherTeal)
+                }
+                if ((selectedImageUri != null) || (!profile?.photoUrl.isNullOrBlank() && !removePhoto)) {
+                    TextButton(onClick = {
+                        selectedImageUri = null
+                        removePhoto = true
+                    }) {
+                        Text("Remove Photo", color = TetherDanger)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            OutlinedTextField(
+                value = fullName,
+                onValueChange = { fullName = it },
+                label = { Text("Full Name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it },
+                label = { Text("Username (@handle)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            OutlinedTextField(
+                value = bio,
+                onValueChange = { bio = it },
+                label = { Text("Bio / Status") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
+
+            status?.let {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(it, color = TetherDanger, fontSize = 13.sp)
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+            Button(
+                onClick = {
+                    vm.updateProfile(fullName, username, bio, selectedImageUri, removePhoto) {
+                        onBack()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)
+            ) {
+                Text("Save Changes", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         }
     }
