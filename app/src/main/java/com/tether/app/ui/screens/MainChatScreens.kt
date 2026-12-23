@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import android.provider.OpenableColumns
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -76,11 +77,11 @@ fun launchBiometricPrompt(
     }
 
     val executor = ContextCompat.getMainExecutor(context)
-    val biometricPrompt = androidx.biometric.BiometricPrompt(
+    val biometricPrompt = BiometricPrompt(
         activity,
         executor,
-        object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 onSuccess()
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -92,7 +93,7 @@ fun launchBiometricPrompt(
         }
     )
 
-    val promptInfo = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+    val promptInfo = BiometricPrompt.PromptInfo.Builder()
         .setTitle("Stealth Vault")
         .setSubtitle("Authenticate with fingerprint or face unlock to access hidden chats")
         .setNegativeButtonText("Cancel")
@@ -202,80 +203,91 @@ fun ChatsHomeScreen(
             }
         }
     ) { padding ->
-        if (displayChats.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (isVaultUnlocked) "No hidden chats in Stealth Vault" else "No conversations yet", color = TetherTextSecondary)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    if (!isVaultUnlocked) {
-                        Button(
-                            onClick = onNewChat,
-                            colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)
-                        ) {
-                            Text("Start Chat via Email", color = Color.Black)
+        val status by vm.statusMessage.collectAsState()
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            status?.let {
+                Box(
+                    modifier = Modifier.fillMaxWidth().background(TetherSurface).padding(8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(it, color = TetherDanger, fontSize = 12.sp)
+                }
+            }
+            if (displayChats.isEmpty()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (isVaultUnlocked) "No hidden chats in Stealth Vault" else "No conversations yet", color = TetherTextSecondary)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        if (!isVaultUnlocked) {
+                            Button(
+                                onClick = onNewChat,
+                                colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)
+                            ) {
+                                Text("Start Chat via Email", color = Color.Black)
+                            }
                         }
                     }
                 }
-            }
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
-                items(displayChats) { chat ->
-                    val otherUid = chat.participants.firstOrNull { it != myUid } ?: ""
-                    val otherName = chat.participantNames[otherUid] ?: "Unknown"
-                    val otherPhoto = chat.participantPhotos[otherUid] ?: ""
-                    val timeText = SimpleDateFormat("hh:mm a", Locale.getDefault())
-                        .format(Date(chat.lastTimestamp))
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    items(displayChats) { chat ->
+                        val otherUid = chat.participants.firstOrNull { it != myUid } ?: ""
+                        val otherName = chat.participantNames[otherUid] ?: "Unknown"
+                        val otherPhoto = chat.participantPhotos[otherUid] ?: ""
+                        val timeText = SimpleDateFormat("hh:mm a", Locale.getDefault())
+                            .format(Date(chat.lastTimestamp))
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(chat.chatId) {
-                                detectTapGestures(
-                                    onTap = { onOpenChat(chat.chatId, otherName) },
-                                    onLongPress = { selectedChatForHide = chat }
-                                )
-                            }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier.size(48.dp).clip(CircleShape).background(TetherSurface),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(chat.chatId) {
+                                    detectTapGestures(
+                                        onTap = { onOpenChat(chat.chatId, otherName) },
+                                        onLongPress = { selectedChatForHide = chat }
+                                    )
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (otherPhoto.isNotBlank()) {
-                                coil.compose.AsyncImage(
-                                    model = vm.base64ToByteArray(otherPhoto),
-                                    contentDescription = "Peer Profile Picture",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                )
-                            } else {
-                                Text(
-                                    otherName.take(1).uppercase(),
-                                    color = TetherTeal,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(otherName, color = TetherTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                if (chat.isHidden) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(Icons.Default.Lock, contentDescription = "Hidden", tint = TetherTeal, modifier = Modifier.size(14.dp))
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape).background(TetherSurface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (otherPhoto.isNotBlank()) {
+                                    coil.compose.AsyncImage(
+                                        model = vm.base64ToByteArray(otherPhoto),
+                                        contentDescription = "Peer Profile Picture",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                } else {
+                                    Text(
+                                        otherName.take(1).uppercase(),
+                                        color = TetherTeal,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp
+                                    )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(chat.lastMessage, color = TetherTextSecondary, maxLines = 1, fontSize = 14.sp)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(otherName, color = TetherTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                    if (chat.isHidden) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(Icons.Default.Lock, contentDescription = "Hidden", tint = TetherTeal, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(chat.lastMessage, color = TetherTextSecondary, maxLines = 1, fontSize = 14.sp)
+                            }
+                            Text(timeText, color = TetherTeal, fontSize = 12.sp)
                         }
-                        Text(timeText, color = TetherTeal, fontSize = 12.sp)
+                        HorizontalDivider(color = TetherSurface)
                     }
-                    HorizontalDivider(color = TetherSurface)
                 }
             }
         }
@@ -1000,7 +1012,7 @@ fun NewConversationScreen(
             ) {
                 Icon(Icons.Default.Email, contentDescription = null, tint = TetherTeal)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Invite by Email", color = TetherTeal)
+                Text("Invite by Field", color = TetherTeal)
             }
         }
     }

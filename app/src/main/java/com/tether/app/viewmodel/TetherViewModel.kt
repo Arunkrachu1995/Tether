@@ -41,13 +41,20 @@ class TetherViewModel : ViewModel() {
     }
 
     fun toggleHideChat(chatId: String, currentHidden: Boolean) {
+        val nextHidden = !currentHidden
+        val updated = _allChats.value.map { chat ->
+            if (chat.chatId == chatId) chat.copy(isHidden = nextHidden) else chat
+        }
+        _allChats.value = updated
+
         viewModelScope.launch {
             try {
                 db.collection("chats").document(chatId)
-                    .update("isHidden", !currentHidden)
+                    .update("isHidden", nextHidden)
                     .await()
             } catch (e: Exception) {
                 _statusMessage.value = e.localizedMessage ?: "Failed to hide chat"
+                observeChats()
             }
         }
     }
