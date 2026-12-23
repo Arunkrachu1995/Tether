@@ -211,12 +211,20 @@ class TetherViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val snap = chatRef.get().await()
-                if (!snap.exists()) {
+                if (snap.exists()) {
+                    chatRef.update(
+                        mapOf(
+                            "participantNames" to mapOf(me.uid to me.fullName, otherUser.uid to otherUser.fullName),
+                            "participantPhotos" to mapOf(me.uid to me.photoUrl, otherUser.uid to otherUser.photoUrl)
+                        )
+                    ).await()
+                } else {
                     val newChat = ChatPreview(
                         chatId = chatId,
                         participants = listOf(me.uid, otherUser.uid),
                         participantNames = mapOf(me.uid to me.fullName, otherUser.uid to otherUser.fullName),
                         participantEmails = mapOf(me.uid to me.email, otherUser.uid to otherUser.email),
+                        participantPhotos = mapOf(me.uid to me.photoUrl, otherUser.uid to otherUser.photoUrl),
                         lastMessage = "Started a conversation",
                         lastTimestamp = System.currentTimeMillis()
                     )

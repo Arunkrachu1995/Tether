@@ -96,6 +96,7 @@ fun ChatsHomeScreen(
                 items(chats) { chat ->
                     val otherUid = chat.participants.firstOrNull { it != myUid } ?: ""
                     val otherName = chat.participantNames[otherUid] ?: "Unknown"
+                    val otherPhoto = chat.participantPhotos[otherUid] ?: ""
                     val timeText = SimpleDateFormat("hh:mm a", Locale.getDefault())
                         .format(Date(chat.lastTimestamp))
 
@@ -110,12 +111,21 @@ fun ChatsHomeScreen(
                             modifier = Modifier.size(48.dp).clip(CircleShape).background(TetherSurface),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                otherName.take(1).uppercase(),
-                                color = TetherTeal,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
+                            if (otherPhoto.isNotBlank()) {
+                                coil.compose.AsyncImage(
+                                    model = otherPhoto,
+                                    contentDescription = "Peer Profile Picture",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                )
+                            } else {
+                                Text(
+                                    otherName.take(1).uppercase(),
+                                    color = TetherTeal,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -291,6 +301,26 @@ fun NewConversationScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier.size(48.dp).clip(CircleShape).background(TetherBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (user.photoUrl.isNotBlank()) {
+                                coil.compose.AsyncImage(
+                                    model = user.photoUrl,
+                                    contentDescription = "User Profile Picture",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                )
+                            } else {
+                                Text(
+                                    user.fullName.take(1).uppercase(),
+                                    color = TetherTeal,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(user.fullName, color = TetherTextPrimary, fontWeight = FontWeight.Bold)
                             Text(user.email, color = TetherTextSecondary, fontSize = 13.sp)
