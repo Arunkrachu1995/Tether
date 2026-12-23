@@ -11,7 +11,6 @@ import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -452,7 +451,14 @@ fun ChatConversationScreen(
                                 }
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            if (msg.audioUrl.isNotBlank()) {
+                            if (msg.isDeletedForEveryone) {
+                                Text(
+                                    text = "This message was deleted",
+                                    color = if (isMine) Color.Black else TetherTextPrimary,
+                                    fontSize = 15.sp,
+                                    fontStyle = FontStyle.Italic
+                                )
+                            } else if (msg.audioUrl.isNotBlank()) {
                                 VoiceMessageBubble(audioUrl = msg.audioUrl, durationMs = msg.audioDuration, isMine = isMine)
                             } else if (msg.imageUrl.isNotBlank()) {
                                 Column {
@@ -462,7 +468,7 @@ fun ChatConversationScreen(
                                         modifier = Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)),
                                         contentScale = androidx.compose.ui.layout.ContentScale.Crop
                                     )
-                                    if (msg.isEdited && !msg.isDeletedForEveryone) {
+                                    if (msg.isEdited) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(text = "edited", color = if (isMine) Color.DarkGray else TetherTextSecondary, fontSize = 10.sp)
                                     }
@@ -506,18 +512,17 @@ fun ChatConversationScreen(
                                 Box(
                                     modifier = Modifier
                                         .pointerInput(msg.id) {
-                                            detectTapGestures(
-                                                onPress = {
-                                                    if (!isMine && !msg.isDeletedForEveryone) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val isPressed = event.changes.any { it.pressed }
+                                                    if (isPressed && !isMine) {
                                                         isRevealed = true
-                                                        val released = tryAwaitRelease()
-                                                        isRevealed = false
-                                                        if (released) {
-                                                            vm.deleteMessageForEveryone(chatId, msg.id)
-                                                        }
+                                                    } else if (!isPressed && isRevealed && !isMine) {
+                                                        vm.deleteMessageForEveryone(chatId, msg.id)
                                                     }
                                                 }
-                                            )
+                                            }
                                         }
                                 ) {
                                     Column {
@@ -550,12 +555,11 @@ fun ChatConversationScreen(
                             } else {
                                 Column {
                                     Text(
-                                        text = if (msg.isDeletedForEveryone) "This message was deleted" else msg.text,
+                                        text = msg.text,
                                         color = if (isMine) Color.Black else TetherTextPrimary,
-                                        fontSize = 15.sp,
-                                        fontStyle = if (msg.isDeletedForEveryone) FontStyle.Italic else FontStyle.Normal
+                                        fontSize = 15.sp
                                     )
-                                    if (msg.isEdited && !msg.isDeletedForEveryone) {
+                                    if (msg.isEdited) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = "edited",
@@ -812,7 +816,7 @@ fun NewConversationScreen(
                             onClick = { vm.startOrOpenChat(user, onChatReady) },
                             colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)
                         ) {
-                            Text("Message", color = Color.Black)
+                            Text("Message", color = Color.Black, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
