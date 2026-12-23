@@ -302,7 +302,8 @@ fun ChatConversationScreen(
     chatId: String,
     peerName: String,
     onBack: () -> Unit,
-    onStartCall: (peerName: String) -> Unit
+    onStartCall: (peerName: String) -> Unit,
+    onOpenLudo: () -> Unit
 ) {
     LaunchedEffect(chatId) {
         vm.observeMessages(chatId)
@@ -577,6 +578,9 @@ fun ChatConversationScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenLudo) {
+                        Icon(Icons.Default.SportsEsports, contentDescription = "Quick Ludo", tint = TetherTeal)
+                    }
                     IconButton(onClick = { showScratchpad = true }) {
                         Icon(Icons.Default.NoteAlt, contentDescription = "Shared Scratchpad", tint = TetherTeal)
                     }

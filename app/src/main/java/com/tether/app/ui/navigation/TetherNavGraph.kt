@@ -64,7 +64,18 @@ fun TetherNavGraph() {
                 chatId = chatId,
                 peerName = name,
                 onBack = { navController.popBackStack() },
-                onStartCall = { peer -> navController.navigate("call/${Uri.encode(peer)}") }
+                onStartCall = { peer -> navController.navigate("call/${Uri.encode(peer)}") },
+                onOpenLudo = { navController.navigate("ludo/$chatId/${Uri.encode(name)}") }
+            )
+        }
+        composable("ludo/{chatId}/{name}") { backStack ->
+            val chatId = backStack.arguments?.getString("chatId") ?: ""
+            val name = Uri.decode(backStack.arguments?.getString("name") ?: "Game")
+            LudoGameScreen(
+                vm = vm,
+                chatId = chatId,
+                peerName = name,
+                onBack = { navController.popBackStack() }
             )
         }
         composable("call/{name}") { backStack ->
