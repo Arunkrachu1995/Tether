@@ -6,6 +6,7 @@ data class UserProfile(
     val fullName: String = "",
     val username: String = "",
     val bio: String = "Hey there! Tethering from my email.",
+    val photoUrl: String = "",
     val isOnline: Boolean = true
 )
 

@@ -1,6 +1,7 @@
 package com.tether.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -169,6 +170,12 @@ fun ProfileSetupScreen(vm: TetherViewModel, onProfileDone: () -> Unit) {
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("Hey there! Tethering from my email.") }
+    var selectedImageUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri: android.net.Uri? ->
+        selectedImageUri = uri
+    }
 
     Column(
         modifier = Modifier
@@ -185,13 +192,25 @@ fun ProfileSetupScreen(vm: TetherViewModel, onProfileDone: () -> Unit) {
             modifier = Modifier
                 .size(96.dp)
                 .clip(CircleShape)
-                .background(TetherSurface),
+                .background(TetherSurface)
+                .clickable { launcher.launch("image/*") },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Person, contentDescription = null, tint = TetherTeal, modifier = Modifier.size(48.dp))
+            if (selectedImageUri != null) {
+                coil.compose.AsyncImage(
+                    model = selectedImageUri,
+                    contentDescription = "Profile Picture",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+            } else {
+                Icon(Icons.Default.Person, contentDescription = null, tint = TetherTeal, modifier = Modifier.size(48.dp))
+            }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Tap to add photo", color = TetherTeal, fontSize = 12.sp)
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         OutlinedTextField(
             value = fullName,
             onValueChange = { fullName = it },
@@ -220,7 +239,7 @@ fun ProfileSetupScreen(vm: TetherViewModel, onProfileDone: () -> Unit) {
 
         Spacer(modifier = Modifier.weight(1f))
         Button(
-            onClick = { vm.saveProfile(fullName, username, bio, onProfileDone) },
+            onClick = { vm.saveProfile(fullName, username, bio, selectedImageUri, onProfileDone) },
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)

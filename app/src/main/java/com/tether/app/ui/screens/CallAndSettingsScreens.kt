@@ -130,12 +130,21 @@ fun SettingsScreen(
                         modifier = Modifier.size(54.dp).clip(CircleShape).background(TetherBg),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            (profile?.fullName ?: "T").take(1).uppercase(),
-                            color = TetherTeal,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (!profile?.photoUrl.isNullOrBlank()) {
+                            coil.compose.AsyncImage(
+                                model = profile?.photoUrl,
+                                contentDescription = "Profile Picture",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            )
+                        } else {
+                            Text(
+                                (profile?.fullName ?: "T").take(1).uppercase(),
+                                color = TetherTeal,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                     Column {

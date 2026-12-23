@@ -80,18 +80,25 @@ class TetherViewModel : ViewModel() {
         }
     }
 
-    fun saveProfile(fullName: String, username: String, bio: String, onSaved: () -> Unit) {
+    fun saveProfile(fullName: String, username: String, bio: String, photoUri: android.net.Uri?, onSaved: () -> Unit) {
         val user = auth.currentUser ?: return
-        val profile = UserProfile(
-            uid = user.uid,
-            email = (user.email ?: "").lowercase(),
-            fullName = fullName.trim().ifEmpty { "Tether User" },
-            username = username.trim().removePrefix("@"),
-            bio = bio.trim(),
-            isOnline = true
-        )
         viewModelScope.launch {
             try {
+                var photoUrl = _currentUser.value?.photoUrl ?: ""
+                if (photoUri != null) {
+                    val ref = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child("profile_pics/${user.uid}.jpg")
+                    ref.putFile(photoUri).await()
+                    photoUrl = ref.downloadUrl.await().toString()
+                }
+                val profile = UserProfile(
+                    uid = user.uid,
+                    email = (user.email ?: "").lowercase(),
+                    fullName = fullName.trim().ifEmpty { "Tether User" },
+                    username = username.trim().removePrefix("@"),
+                    bio = bio.trim(),
+                    photoUrl = photoUrl,
+                    isOnline = true
+                )
                 db.collection("users").document(user.uid).set(profile).await()
                 _currentUser.value = profile
                 observeChats()
@@ -100,6 +107,10 @@ class TetherViewModel : ViewModel() {
                 _statusMessage.value = e.localizedMessage ?: "Failed to save profile"
             }
         }
+    }
+
+    fun saveProfile(fullName: String, username: String, bio: String, onSaved: () -> Unit) {
+        saveProfile(fullName, username, bio, null, onSaved)
     }
 
     fun loadCurrentUserProfile() {
