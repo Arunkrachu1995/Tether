@@ -62,12 +62,6 @@ fun ChatsHomeScreen(
                 )
                 NavigationBarItem(
                     selected = false,
-                    onClick = onNewChat,
-                    icon = { Icon(Icons.Default.People, contentDescription = "Contacts") },
-                    label = { Text("Contacts") }
-                )
-                NavigationBarItem(
-                    selected = false,
                     onClick = onOpenSettings,
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
                     label = { Text("Settings") }
