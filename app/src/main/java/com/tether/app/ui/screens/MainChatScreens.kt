@@ -133,7 +133,7 @@ fun ChatsHomeScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        vm.toggleHideChat(chat.chatId, chat.isHidden)
+                        vm.toggleHideChat(chat.chatId)
                         selectedChatForHide = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = TetherTeal)

@@ -1,6 +1,8 @@
 package com.tether.app.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -12,27 +14,40 @@ import com.tether.app.data.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-class TetherViewModel : ViewModel(), androidx.lifecycle.DefaultLifecycleObserver {
+class TetherViewModel(application: Application) : AndroidViewModel(application), androidx.lifecycle.DefaultLifecycleObserver {
 
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance()
+    private val prefs = application.getSharedPreferences("tether_stealth", Context.MODE_PRIVATE)
 
     private val _currentUser = MutableStateFlow<UserProfile?>(null)
     val currentUser: StateFlow<UserProfile?> = _currentUser
 
     private val _allChats = MutableStateFlow<List<ChatPreview>>(emptyList())
-    val chats: StateFlow<List<ChatPreview>> = _allChats
-        .map { list -> list.filter { !it.isHidden } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val hiddenChats: StateFlow<List<ChatPreview>> = _allChats
-        .map { list -> list.filter { it.isHidden } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _hiddenChatIds = MutableStateFlow<Set<String>>(loadHiddenIds())
+
+    private fun loadHiddenIds(): Set<String> {
+        return prefs.getStringSet("hidden_chats", emptySet()) ?: emptySet()
+    }
+
+    private fun saveHiddenIds(ids: Set<String>) {
+        prefs.edit().putStringSet("hidden_chats", ids).apply()
+        _hiddenChatIds.value = ids
+    }
+
+    val chats: StateFlow<List<ChatPreview>> = combine(_allChats, _hiddenChatIds) { all, hidden ->
+        all.filter { !hidden.contains(it.chatId) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val hiddenChats: StateFlow<List<ChatPreview>> = combine(_allChats, _hiddenChatIds) { all, hidden ->
+        all.filter { hidden.contains(it.chatId) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val isStealthVaultUnlocked = MutableStateFlow(false)
 
@@ -40,23 +55,14 @@ class TetherViewModel : ViewModel(), androidx.lifecycle.DefaultLifecycleObserver
         isStealthVaultUnlocked.value = false
     }
 
-    fun toggleHideChat(chatId: String, currentHidden: Boolean) {
-        val nextHidden = !currentHidden
-        val updated = _allChats.value.map { chat ->
-            if (chat.chatId == chatId) chat.copy(isHidden = nextHidden) else chat
+    fun toggleHideChat(chatId: String) {
+        val current = _hiddenChatIds.value.toMutableSet()
+        if (current.contains(chatId)) {
+            current.remove(chatId)
+        } else {
+            current.add(chatId)
         }
-        _allChats.value = updated
-
-        viewModelScope.launch {
-            try {
-                db.collection("chats").document(chatId)
-                    .update("isHidden", nextHidden)
-                    .await()
-            } catch (e: Exception) {
-                _statusMessage.value = e.localizedMessage ?: "Failed to hide chat"
-                observeChats()
-            }
-        }
+        saveHiddenIds(current)
     }
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
@@ -468,10 +474,5 @@ class TetherViewModel : ViewModel(), androidx.lifecycle.DefaultLifecycleObserver
         messagesListener?.remove()
         chatListener?.remove()
         super.onCleared()
-    }
-
-    override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
-        super.onStop(owner)
-        isStealthVaultUnlocked.value = false
     }
 }
