@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-class TetherViewModel : ViewModel() {
+class TetherViewModel : ViewModel(), androidx.lifecycle.DefaultLifecycleObserver {
 
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance()
@@ -467,5 +467,10 @@ class TetherViewModel : ViewModel() {
         messagesListener?.remove()
         chatListener?.remove()
         super.onCleared()
+    }
+
+    override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
+        super.onStop(owner)
+        isStealthVaultUnlocked.value = false
     }
 }
