@@ -508,7 +508,12 @@ fun ChatConversationScreen(
                                             awaitPointerEventScope {
                                                 while (true) {
                                                     val event = awaitPointerEvent()
-                                                    isRevealed = event.changes.any { it.pressed }
+                                                    val isPressed = event.changes.any { it.pressed }
+                                                    if (isPressed && !isMine && !msg.isDeletedForEveryone) {
+                                                        isRevealed = true
+                                                    } else if (!isPressed && isRevealed && !isMine) {
+                                                        vm.deleteMessageForEveryone(chatId, msg.id)
+                                                    }
                                                 }
                                             }
                                         }
@@ -532,7 +537,7 @@ fun ChatConversationScreen(
                                         if (!isMine && !isRevealed) {
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
-                                                "👻 Hold to reveal whisper",
+                                                "👻 Hold to reveal & self-destruct",
                                                 color = TetherTeal,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold
@@ -824,7 +829,7 @@ fun NewConversationScreen(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Email, contentDescription = null, tint = TetherTeal)
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text("Invite by Email", color = TetherTeal)
             }
         }
