@@ -182,7 +182,8 @@ fun ChatConversationScreen(
                 @Suppress("DEPRECATION")
                 MediaRecorder()
             }).apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
+                reset()
+                setAudioSource(MediaRecorder.AudioSource.DEFAULT)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setOutputFile(outputFile.absolutePath)
@@ -194,6 +195,7 @@ fun ChatConversationScreen(
         } catch (e: Exception) {
             isRecording = false
             android.util.Log.e("Tether", "Start recording failed", e)
+            vm.setStatusMessage("Recording failed: ${e.localizedMessage}")
         }
     }
 

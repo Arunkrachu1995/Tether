@@ -51,6 +51,10 @@ class TetherViewModel : ViewModel() {
         _statusMessage.value = null
     }
 
+    fun setStatusMessage(msg: String) {
+        _statusMessage.value = msg
+    }
+
     fun authenticate(
         email: String,
         password: String,
